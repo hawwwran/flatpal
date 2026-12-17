@@ -23,6 +23,7 @@ from .core import fetch_remote_options, fix_remote_no_enumerate, format_date
 from .downgrade_runner import run_downgrade, run_unmask
 from .host import host_cmd
 from .metainfo import load_metainfo, system_lang
+from .origins import Source, fetch_sources, run_switch
 from .permissions import parse_flatpak_metadata, summarize_permissions
 from .release_notes import (
     NO_SUBJECT,
@@ -32,6 +33,7 @@ from .release_notes import (
 )
 from .remote_log import fetch_current_commit, fetch_is_masked, fetch_log, parse_log
 from .screenshots import build_screenshots_row
+from .source_picker import SourcePicker
 from .update_runner import run_update
 from .updates import releases_since
 
@@ -196,6 +198,10 @@ class DetailPage(Adw.NavigationPage):
         self._commits_placeholder: Optional[Adw.ActionRow] = None
         self._commit_buttons: dict = {}
         self._mask_banner: Optional[Adw.Banner] = None
+        # The end of the hero's title row, filled once the remotes carrying
+        # the app are known; empty when the lookup failed.
+        self._source_slot: Optional[Gtk.Box] = None
+        self._source_picker: Optional[SourcePicker] = None
         self.set_title(app["name"])
         self.set_tag(f"detail-{app['id']}")
 
@@ -221,6 +227,7 @@ class DetailPage(Adw.NavigationPage):
         body.append(self._build_hero(app, meta))
 
         if self.installed:
+            threading.Thread(target=self._load_sources, daemon=True).start()
             self._mask_banner = Adw.Banner(title="Updates are blocked for this app")
             self._mask_banner.add_css_class("flatpal-mask-banner")
             self._mask_banner.set_button_label("Allow updates")
@@ -315,9 +322,17 @@ class DetailPage(Adw.NavigationPage):
 
         name = Gtk.Label(label=meta["name"] or app["name"])
         name.set_halign(Gtk.Align.START)
+        name.set_hexpand(True)
+        name.set_xalign(0.0)
         name.add_css_class("title-1")
         name.set_wrap(True)
-        text.append(name)
+        title_row = Gtk.Box(spacing=12)
+        title_row.append(name)
+        if self.installed:
+            self._source_slot = Gtk.Box()
+            self._source_slot.set_valign(Gtk.Align.CENTER)
+            title_row.append(self._source_slot)
+        text.append(title_row)
 
         if meta["developer_name"]:
             dev = Gtk.Label(label=meta["developer_name"])
@@ -339,6 +354,79 @@ class DetailPage(Adw.NavigationPage):
 
         box.append(text)
         return box
+
+    def _load_sources(self) -> None:
+        app = self.app
+        scope = "user" if app.get("installation") == "user" else "system"
+        sources = fetch_sources(
+            app["id"], scope, app.get("origin") or "", app.get("branch") or "",
+        )
+        GLib.idle_add(self._apply_sources, sources)
+
+    def _apply_sources(self, sources: list) -> bool:
+        if sources and self._source_slot is not None:
+            self._source_picker = SourcePicker(
+                sources, self.app.get("origin") or "", self._on_source_picked,
+            )
+            self._source_slot.append(self._source_picker)
+        return False
+
+    def _on_source_picked(self, source: Source) -> None:
+        picker = self._source_picker
+        if picker is None:
+            return
+        name = self.app["name"]
+        dialog = Adw.AlertDialog(
+            heading=f"Install {name} from {source.title}?",
+            body=(
+                f"This replaces the copy of {name} installed from "
+                f"{picker.current_title}. The app's data stays."
+            ),
+        )
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("install", "Install")
+        dialog.set_response_appearance("install", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+        dialog.connect("response", self._on_switch_response, source)
+        dialog.present(self.parent_window)
+
+    def _on_switch_response(
+        self, _dialog: Adw.AlertDialog, response_id: str, source: Source,
+    ) -> None:
+        # On Cancel the picker already names the current remote: it only
+        # changes once the app has actually moved.
+        if response_id != "install" or self._source_picker is None:
+            return
+        self._source_picker.set_busy(True)
+
+        app_id = self.app["id"]
+        scope = "user" if self.app.get("installation") == "user" else "system"
+
+        def worker() -> None:
+            ok, err = run_switch(app_id, scope, source)
+            GLib.idle_add(self._finish_switch, ok, err, source)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _finish_switch(self, ok: bool, err: Optional[str], source: Source) -> bool:
+        if ok:
+            self.parent_window.reopen_detail(self)
+            return False
+        if self._source_picker is not None:
+            self._source_picker.set_busy(False)
+        dialog = Adw.AlertDialog(
+            heading="Install failed",
+            body=(
+                f"Could not install {self.app['name']} from {source.title}: "
+                + (err or "unknown error")
+            ),
+        )
+        dialog.add_response("ok", "OK")
+        dialog.set_default_response("ok")
+        dialog.set_close_response("ok")
+        dialog.present(self.parent_window)
+        return False
 
     def _build_actions_row(self, app: dict) -> Gtk.Widget:
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)

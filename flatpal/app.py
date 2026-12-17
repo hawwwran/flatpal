@@ -544,13 +544,36 @@ class FlatpalWindow(Adw.ApplicationWindow):
 
     def _open_detail_for(self, app: dict) -> None:
         """Called by InstalledPage. `app` carries full installed metadata."""
-        page = DetailPage.from_installed(
+        self.nav_view.push(self._installed_detail(app))
+
+    def _installed_detail(self, app: dict) -> DetailPage:
+        return DetailPage.from_installed(
             app,
             parent_window=self,
             catalog_lookup=lambda app_id: self._catalog_entry(app, app_id),
             updates_lookup=self.updates_lookup,
         )
-        self.nav_view.push(page)
+
+    def reopen_detail(self, page: DetailPage) -> None:
+        """Called by DetailPage once its app was reinstalled from another
+        remote: reload the installed list, then swap `page` for one built
+        from the fresh data. The swap is skipped when the user has already
+        left the page."""
+        app_id = page.app["id"]
+        self.installed_page.reload()
+        # An update listed from the old remote no longer applies.
+        self.clear_update(app_id)
+        app = self.installed_app_lookup(app_id)
+        if app is None or self.nav_view.get_visible_page() is not page:
+            return
+        stack = self.nav_view.get_navigation_stack()
+        below = [stack.get_item(i) for i in range(stack.get_n_items() - 1)]
+        fresh = self._installed_detail(app)
+        # The outgoing page can hold its tag until its exit animation ends,
+        # and AdwNavigationView refuses a page whose tag is taken. Nothing
+        # looks detail pages up by tag.
+        fresh.set_tag(None)
+        self.nav_view.replace([*below, fresh])
 
     def _catalog_entry(self, app: dict, app_id: str):
         """The catalog entry for an installed app, from the remote it came from:
