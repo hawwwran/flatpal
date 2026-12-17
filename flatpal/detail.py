@@ -325,6 +325,11 @@ class DetailPage(Adw.NavigationPage):
             dev.add_css_class("dim-label")
             text.append(dev)
 
+        app_id = Gtk.Label(label=app["id"])
+        app_id.set_halign(Gtk.Align.START)
+        app_id.add_css_class("dim-label")
+        text.append(app_id)
+
         if meta["summary"]:
             summary = Gtk.Label(label=meta["summary"])
             summary.set_halign(Gtk.Align.START)
