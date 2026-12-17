@@ -96,6 +96,15 @@
   </screenshots>
 
   <releases>
+    <release version="1.1.2" date="2026-12-17T12:43:41Z">
+      <description>
+        <ul>
+          <li>Explore now lists apps from every enabled remote, such as hwnhub, Zorin OS or Flathub beta, not only Flathub. An app carried by several remotes appears once, with those remotes named under it, and Explore reloads when any remote's catalog is refreshed.</li>
+          <li>The detail page of an installed app shows which remote it came from and lets you move the app to another remote that carries it. Flatpal asks before reinstalling, keeps the app's data, and leaves the app unchanged if the download fails.</li>
+          <li>The detail page shows the app ID under the developer name, including for apps that list no developer.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.1" date="2026-11-27T15:06:04Z">
       <description>
         <ul>
