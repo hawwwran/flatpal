@@ -20,6 +20,7 @@ import subprocess
 from dataclasses import dataclass
 from typing import Callable, List, Optional, Tuple
 
+from .core import error_tail
 from .host import host_cmd
 
 
@@ -190,13 +191,6 @@ def _switch(
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, str(exc)
     if res.returncode != 0:
-        tail = _last_nonempty_line(res.stderr) or _last_nonempty_line(res.stdout)
+        tail = error_tail(res)
         return False, tail or f"flatpak install exited {res.returncode}"
     return True, None
-
-
-def _last_nonempty_line(text: Optional[str]) -> Optional[str]:
-    for line in reversed((text or "").splitlines()):
-        if line.strip():
-            return line.strip()
-    return None

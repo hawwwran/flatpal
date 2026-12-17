@@ -16,6 +16,7 @@ from __future__ import annotations
 import subprocess
 from typing import Callable, Optional, Tuple
 
+from .core import error_tail
 from .host import host_cmd
 
 
@@ -57,16 +58,6 @@ def _run(
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
         return False, str(exc)
     if res.returncode != 0:
-        tail = _last_nonempty_line(res.stderr) or _last_nonempty_line(res.stdout)
+        tail = error_tail(res)
         return False, tail or f"flatpak update exited {res.returncode}"
     return True, None
-
-
-def _last_nonempty_line(text: Optional[str]) -> Optional[str]:
-    if not text:
-        return None
-    for line in reversed(text.splitlines()):
-        s = line.strip()
-        if s:
-            return s
-    return None

@@ -129,6 +129,16 @@ def format_date(dt: Optional[datetime]) -> str:
     return dt.strftime("%Y-%m-%d") if dt else "—"
 
 
+def error_tail(res: subprocess.CompletedProcess) -> Optional[str]:
+    """The last non-empty line a failed flatpak command printed, stderr's
+    before stdout's: flatpak ends with the reason it failed."""
+    for text in (res.stderr, res.stdout):
+        for line in reversed((text or "").splitlines()):
+            if line.strip():
+                return line.strip()
+    return None
+
+
 SORT_KEYS = ("name", "date", "size")
 
 

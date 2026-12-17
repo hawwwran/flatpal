@@ -3,9 +3,11 @@
 import locale
 import unittest
 from datetime import datetime
+from types import SimpleNamespace
 
 from flatpal.core import (
     SORT_KEYS,
+    error_tail,
     format_date,
     parse_history_output,
     parse_history_time,
@@ -190,6 +192,18 @@ class TestFormatDate(unittest.TestCase):
 
     def test_none_dash(self):
         self.assertEqual(format_date(None), "—")
+
+
+class TestErrorTail(unittest.TestCase):
+    def test_last_stderr_line_wins_over_stdout(self):
+        res = SimpleNamespace(stdout="done\n", stderr="Looking\nerror: No remote\n  \n")
+        self.assertEqual(error_tail(res), "error: No remote")
+
+    def test_falls_back_to_stdout(self):
+        self.assertEqual(error_tail(SimpleNamespace(stdout="bar\n", stderr="")), "bar")
+
+    def test_none_when_nothing_printed(self):
+        self.assertIsNone(error_tail(SimpleNamespace(stdout=None, stderr="\n")))
 
 
 class TestSortApps(unittest.TestCase):
