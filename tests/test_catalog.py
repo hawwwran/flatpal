@@ -1,4 +1,4 @@
-"""Tests for the Flathub catalog parser."""
+"""Tests for the AppStream catalog parser, loader and merge."""
 
 import gzip
 import tempfile
@@ -267,6 +267,48 @@ class RemoteCatalogTests(unittest.TestCase):
                 self.assertIn("com.example.Alpha", catalog.load_catalog(remote="hwnhub"))
                 self.assertEqual(catalog.load_catalog(), {})
             self.assertIn("com.example.Alpha", catalog.cached_catalog("hwnhub"))
+
+
+
+class MergeCatalogsTests(unittest.TestCase):
+    FLATHUB = {"com.example.Alpha": {"id": "com.example.Alpha", "name": "Alpha"}}
+    BETA = {
+        "com.example.Alpha": {"id": "com.example.Alpha", "name": "Alpha beta"},
+        "com.example.Beta": {"id": "com.example.Beta", "name": "Beta"},
+    }
+
+    def _merged(self):
+        return catalog.merge_catalogs([
+            ("flathub", "Flathub", self.FLATHUB),
+            ("flathub-beta", "Flathub beta", self.BETA),
+        ])
+
+    def test_every_app_of_every_remote_is_in(self):
+        self.assertEqual(set(self._merged()), {"com.example.Alpha", "com.example.Beta"})
+
+    def test_first_remote_supplies_the_entry(self):
+        alpha = self._merged()["com.example.Alpha"]
+        self.assertEqual(alpha["name"], "Alpha")
+        self.assertEqual(alpha["remote"], "flathub")
+
+    def test_titles_of_every_carrying_remote_in_order(self):
+        merged = self._merged()
+        self.assertEqual(
+            merged["com.example.Alpha"]["remote_titles"], ["Flathub", "Flathub beta"],
+        )
+        self.assertEqual(merged["com.example.Beta"]["remote_titles"], ["Flathub beta"])
+
+    def test_same_title_twice_is_listed_once(self):
+        merged = catalog.merge_catalogs([
+            ("flathub", "Flathub", self.FLATHUB),
+            ("flathub-mirror", "Flathub", self.FLATHUB),
+        ])
+        self.assertEqual(merged["com.example.Alpha"]["remote_titles"], ["Flathub"])
+
+    def test_source_catalogs_are_left_untouched(self):
+        self._merged()
+        self.assertNotIn("remote", self.FLATHUB["com.example.Alpha"])
+        self.assertNotIn("remote_titles", self.BETA["com.example.Beta"])
 
 
 if __name__ == "__main__":

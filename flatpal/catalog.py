@@ -1,4 +1,5 @@
-"""AppStream catalog loader: Flathub's for Explore, any remote's for an app from it.
+"""AppStream catalog loader: every remote's, merged for Explore, and any
+remote's for an app from it.
 
 Parses the aggregated `appstream.xml.gz` shipped by Flatpak into a dict keyed
 by app-id. Reuses `metainfo.parse_component` so catalog entries have the same
@@ -13,7 +14,7 @@ import io
 import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Iterable, List, Optional
+from typing import Iterable, List, Optional, Tuple
 
 from .metainfo import parse_component
 
@@ -166,6 +167,29 @@ def load_catalog(
 
     _CACHE[cache_key] = parsed
     return parsed
+
+
+def merge_catalogs(catalogs: Iterable[Tuple[str, str, dict]]) -> dict:
+    """Merge per-remote catalogs into one `{app_id: entry}` for searching.
+
+    `catalogs` holds `(remote name, remote title, catalog)` in priority order.
+    An app that several remotes carry takes its entry from the first of them.
+    Each merged entry is a copy with `remote` (that first remote's name) and
+    `remote_titles` (the title of every remote that carries it) added; the
+    per-remote catalogs are memoised and shared, so they stay untouched.
+    """
+    out: dict = {}
+    for name, title, catalog in catalogs:
+        for app_id, entry in catalog.items():
+            merged = out.get(app_id)
+            if merged is None:
+                merged = dict(entry)
+                merged["remote"] = name
+                merged["remote_titles"] = []
+                out[app_id] = merged
+            if title not in merged["remote_titles"]:
+                merged["remote_titles"].append(title)
+    return out
 
 
 def cached_catalog(remote: str, lang: Optional[str] = None) -> Optional[dict]:

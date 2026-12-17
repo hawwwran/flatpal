@@ -151,10 +151,11 @@ class DetailPage(Adw.NavigationPage):
     def from_catalog(
         cls, entry: dict, parent_window: Gtk.Window
     ) -> "DetailPage":
-        """Build a detail page for a not-installed app from a Flathub catalog entry.
+        """Build a detail page for a not-installed app from a catalog entry.
 
-        `entry` comes from `catalog.load_catalog()` and has the same shape as
-        `metainfo.parse_metainfo()` output plus a `cached_icon` path. The
+        `entry` comes from `catalog.merge_catalogs()` and has the same shape
+        as `metainfo.parse_metainfo()` output plus a `cached_icon` path and
+        the `remote` it was taken from. The
         synthesised `app` dict has only `id` and `name` populated; the
         installed-only fields (version, size, …) stay empty and the About
         group hides them.
@@ -164,7 +165,7 @@ class DetailPage(Adw.NavigationPage):
             "name": entry.get("name") or entry["id"],
             "version": "",
             "branch": "",
-            "origin": "flathub",
+            "origin": entry.get("remote") or "flathub",
             "installation": "",
             "size_str": "",
             "size_bytes": 0,

@@ -1,9 +1,9 @@
-"""Explore tab: search the Flathub appstream catalog for not-yet-installed apps."""
+"""Explore tab: search the AppStream catalogs of every configured remote for apps."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable, NamedTuple, Optional, Set
+from typing import Callable, Iterable, NamedTuple, Optional, Set
 
 import gi
 
@@ -52,6 +52,8 @@ class ExploreRow(Adw.ActionRow):
         bits = [entry["id"]]
         if entry.get("developer_name"):
             bits.append(entry["developer_name"])
+        if entry.get("remote_titles"):
+            bits.append(", ".join(entry["remote_titles"]))
         self.set_subtitle(GLib.markup_escape_text(" • ".join(bits)))
         # Single-line + end-ellipsis: a freak-long app name / id / developer
         # would otherwise make the row taller and inflate the listbox's
@@ -130,7 +132,7 @@ class ExplorePage(Gtk.Box):
 
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.set_placeholder_text(
-            "Search all Flathub apps by name, ID, developer or summary"
+            "Search apps from all your remotes by name, ID, developer or summary"
         )
         self.search_entry.set_hexpand(True)
         self.search_entry.connect("search-changed", self._on_search_changed)
@@ -190,7 +192,8 @@ class ExplorePage(Gtk.Box):
             icon_name="system-search-symbolic",
             title="Type to search",
             description=(
-                "Search apps available on Flathub by name, ID, developer or summary."
+                "Search the apps of every Flatpak remote on this computer by "
+                "name, ID, developer or summary."
             ),
         )
         self.placeholder.set_vexpand(True)
@@ -202,7 +205,7 @@ class ExplorePage(Gtk.Box):
         self._loading_spinner = Gtk.Spinner()
         self._loading_spinner.set_size_request(48, 48)
         self._loading_spinner.start()
-        self._loading_label = Gtk.Label(label="Loading Flathub catalog…")
+        self._loading_label = Gtk.Label(label="Loading app catalogs…")
         loading.append(self._loading_spinner)
         loading.append(self._loading_label)
         self.stack.add_named(loading, "loading")
@@ -364,10 +367,10 @@ class ExplorePage(Gtk.Box):
         self._popular_limit = INITIAL_LIMIT
         self.refresh()
 
-    def reload_catalog(self) -> None:
-        """Re-read Flathub's catalog after a refresh
+    def reload_catalog(self, remotes: Optional[Iterable[str]] = None) -> None:
+        """Re-read the catalogs of `remotes` (all with None) after a refresh
         (see `CatalogManager.reload_catalog`)."""
-        self._data.reload_catalog()
+        self._data.reload_catalog(remotes)
 
     def catalog_app(self, app_id: str) -> Optional[dict]:
         return self._data.catalog.get(app_id) if self._data.catalog_loaded else None
@@ -421,7 +424,7 @@ class ExplorePage(Gtk.Box):
         if not self._data.catalog_loaded:
             return ViewState(
                 stack_child="loading",
-                loading_text="Loading Flathub catalog…",
+                loading_text="Loading app catalogs…",
             )
         return self._resolve_search_view_state(query, installed_ids)
 
@@ -434,7 +437,7 @@ class ExplorePage(Gtk.Box):
         # results regardless of the toggle.
         idx = self._data.popularity_idx if self._data.popularity_loaded else None
         all_results = search_catalog(
-            self._data.catalog, installed_ids, query,
+            self._data.all_apps, installed_ids, query,
             limit=MAX_LIMIT,
             sort_by=self._sort_by,
             popularity_idx=idx,
@@ -446,7 +449,7 @@ class ExplorePage(Gtk.Box):
         if not all_results:
             return ViewState(
                 stack_child="empty",
-                status_text=f"No matches in {len(self._data.catalog)} Flathub apps",
+                status_text=f"No matches among {self._catalog_size()}",
             )
 
         matches_word = "match" if len(all_results) == 1 else "matches"
@@ -457,7 +460,7 @@ class ExplorePage(Gtk.Box):
         sort_label = "popularity" if self._sort_by == "popularity" else "alphabetical"
         return ViewState(
             stack_child="results",
-            status_text=f"{base} from {len(self._data.catalog)} Flathub apps",
+            status_text=f"{base} from {self._catalog_size()}",
             sort_pill_label=f"sorted by {sort_label}",
             search_more_label=self._more_label(len(visible), len(all_results)),
         )
@@ -490,7 +493,7 @@ class ExplorePage(Gtk.Box):
             return ViewState(
                 stack_child="loading",
                 loading_text=(
-                    "Loading Flathub catalog…" if catalog_busy
+                    "Loading app catalogs…" if catalog_busy
                     else "Loading popular apps from Flathub…"
                 ),
             )
@@ -513,7 +516,7 @@ class ExplorePage(Gtk.Box):
         self, installed_ids: Set[str],
     ) -> ViewState:
         all_rows = popular_shelf(
-            self._data.popularity_hits, self._data.catalog, installed_ids,
+            self._data.popularity_hits, self._data.all_apps, installed_ids,
             limit=MAX_LIMIT,
         )
         self._popular_results = all_rows
@@ -542,6 +545,11 @@ class ExplorePage(Gtk.Box):
             sort_pill_label="sorted by popularity",
             popular_more_label=self._more_label(len(visible), len(all_rows)),
         )
+
+    def _catalog_size(self) -> str:
+        apps = len(self._data.all_apps)
+        remotes = self._data.remote_count
+        return f"{apps} apps in {remotes} {'remote' if remotes == 1 else 'remotes'}"
 
     def _populate_listbox(self, listbox: Gtk.ListBox, entries: list) -> None:
         clear_listbox(listbox)

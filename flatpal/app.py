@@ -136,8 +136,8 @@ class FlatpalWindow(Adw.ApplicationWindow):
             catalogs were refreshed for it (None = all, empty = none)."""
 
             def finish():
-                if refreshed is None or "flathub" in refreshed:
-                    self.explore_page.reload_catalog()
+                if refreshed is None or refreshed:
+                    self.explore_page.reload_catalog(refreshed)
                 self._updates = data
                 self._updates_loaded = True
                 if final:
